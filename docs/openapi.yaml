@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MetricFlow API
-  version: 1.0.0
+  version: 1.0.1
   description: HTTP API приема телеметрии и статистической аналитики.
 servers:
   - url: http://localhost:8080
