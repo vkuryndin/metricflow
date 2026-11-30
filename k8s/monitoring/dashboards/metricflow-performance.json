@@ -14,7 +14,7 @@
     "metricflow"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "10s",
   "time": {
@@ -56,7 +56,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_http_requests_total{route=\"/analyze\",method=\"POST\",status=\"200\"}[1m]))",
+          "expr": "sum(rate(metricflow_http_requests_total{route=\"/analyze\",method=\"POST\",status=\"200\"}[5m]))",
           "legendFormat": "POST 200",
           "range": true
         }
@@ -96,7 +96,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000 * histogram_quantile(0.5, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route=\"/analyze\",method=\"POST\"}[1m])))",
+          "expr": "1000 * histogram_quantile(0.5, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route=\"/analyze\",method=\"POST\"}[5m])))",
           "legendFormat": "P50",
           "range": true
         },
@@ -106,7 +106,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route=\"/analyze\",method=\"POST\"}[1m])))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route=\"/analyze\",method=\"POST\"}[5m])))",
           "legendFormat": "P95",
           "range": true
         },
@@ -116,7 +116,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route=\"/analyze\",method=\"POST\"}[1m])))",
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route=\"/analyze\",method=\"POST\"}[5m])))",
           "legendFormat": "P99",
           "range": true
         }
@@ -156,11 +156,12 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (status) (rate(metricflow_http_requests_total{route=\"/analyze\",status=~\"[45]..\"}[1m]))",
+          "expr": "sum by (status) (rate(metricflow_http_requests_total{route=\"/analyze\",status=~\"[45]..\"}[5m])) or on() (0 * sum(up{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"} == 1))",
           "legendFormat": "{{status}}",
           "range": true
         }
-      ]
+      ],
+      "description": "Частота ответов 4xx/5xx по /analyze. При отсутствии таких серий и наличии доступных целей отображается 0."
     },
     {
       "id": 4,
@@ -236,7 +237,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(process_cpu_seconds_total{namespace=\"metricflow\",pod=~\"metricflow-.*\"}[1m])",
+          "expr": "rate(process_cpu_seconds_total{namespace=\"metricflow\",pod=~\"metricflow-.*\"}[5m])",
           "legendFormat": "{{pod}}",
           "range": true
         }

@@ -14,7 +14,7 @@
     "metricflow"
   ],
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "10s",
   "time": {
@@ -56,7 +56,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_events_processed_total[1m]))",
+          "expr": "sum(rate(metricflow_events_processed_total[5m]))",
           "legendFormat": "Обработано",
           "range": true
         },
@@ -66,7 +66,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_events_evaluated_total[1m]))",
+          "expr": "sum(rate(metricflow_events_evaluated_total[5m]))",
           "legendFormat": "Оценено",
           "range": true
         }
@@ -75,7 +75,7 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Аномалии за минуту",
+      "title": "Аномалии в минуту (среднее за 5 мин)",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -106,7 +106,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(increase(metricflow_anomalies_total[1m]))",
+          "expr": "sum((60 * rate(metricflow_anomalies_total[5m])))",
           "legendFormat": "Аномалии",
           "range": true
         },
@@ -120,7 +120,8 @@
           "legendFormat": "Порог",
           "range": true
         }
-      ]
+      ],
+      "description": "Средняя частота аномалий за последние 5 минут, пересчитанная на минуту. Линия 5 — порог частоты."
     },
     {
       "id": 3,
@@ -265,7 +266,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Аномалии по сигналам",
+      "title": "Аномалии в минуту по сигналам (среднее за 5 мин)",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -296,7 +297,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (signal) (increase(metricflow_signal_anomalies_total[1m]))",
+          "expr": "sum by (signal) ((60 * rate(metricflow_signal_anomalies_total[5m])))",
           "legendFormat": "{{signal}}",
           "range": true
         }
@@ -336,7 +337,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "100 * sum(rate(metricflow_cache_lookups_total{outcome=\"hit\"}[1m])) / clamp_min(sum(rate(metricflow_cache_lookups_total[1m])), 1e-9)",
+          "expr": "100 * sum(rate(metricflow_cache_lookups_total{outcome=\"hit\"}[5m])) / clamp_min(sum(rate(metricflow_cache_lookups_total[5m])), 1e-9)",
           "legendFormat": "Hit ratio",
           "range": true
         }
@@ -376,7 +377,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (outcome) (rate(metricflow_cache_lookups_total[1m]))",
+          "expr": "sum by (outcome) (rate(metricflow_cache_lookups_total[5m]))",
           "legendFormat": "{{outcome}}",
           "range": true
         }
@@ -416,7 +417,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le,operation) (rate(metricflow_redis_operation_duration_seconds_bucket[1m])))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le,operation) (rate(metricflow_redis_operation_duration_seconds_bucket[5m])))",
           "legendFormat": "{{operation}}",
           "range": true
         }
@@ -456,7 +457,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (operation) (rate(metricflow_redis_operations_total{outcome=\"error\"}[1m]))",
+          "expr": "sum by (operation) (rate(metricflow_redis_operations_total{outcome=\"error\"}[5m]))",
           "legendFormat": "{{operation}}",
           "range": true
         }
@@ -496,7 +497,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_cas_conflicts_total[1m]))",
+          "expr": "sum(rate(metricflow_cas_conflicts_total[5m]))",
           "legendFormat": "CAS/s",
           "range": true
         },
@@ -516,7 +517,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_queue_rejected_total[1m]))",
+          "expr": "sum(rate(metricflow_queue_rejected_total[5m]))",
           "legendFormat": "Отклонено/s",
           "range": true
         }
@@ -556,7 +557,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "redis_memory_used_bytes{namespace=\"metricflow\"}",
+          "expr": "redis_memory_used_bytes{namespace=\"metricflow\",job=\"kubernetes-pods\"}",
           "legendFormat": "Used",
           "range": true
         },
@@ -566,7 +567,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "redis_memory_max_bytes{namespace=\"metricflow\"}",
+          "expr": "redis_memory_max_bytes{namespace=\"metricflow\",job=\"kubernetes-pods\"}",
           "legendFormat": "Max",
           "range": true
         }
@@ -606,7 +607,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(redis_evicted_keys_total{namespace=\"metricflow\"}[1m]))",
+          "expr": "sum(rate(redis_evicted_keys_total{namespace=\"metricflow\",job=\"kubernetes-pods\"}[5m]))",
           "legendFormat": "Evictions/s",
           "range": true
         }
