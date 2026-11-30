@@ -1,3 +1,27 @@
-# Overlay для существующего Helm-релиза prometheus (не отдельная установка).
 alertmanager:
   enabled: true
+  persistence:
+    enabled: false
+
+server:
+  global:
+    evaluation_interval: 15s
+
+scrapeConfigs:
+  kubernetes-pods:
+    scrape_interval: 15s
+  userflow:
+    scrape_interval: 5s
+    scrape_timeout: 3s
+    metrics_path: /metrics
+    static_configs:
+      - targets: []
+
+serverFiles:
+  prometheus.yml:
+    rule_files:
+      - /etc/config/recording_rules.yml
+      - /etc/config/alerting_rules.yml
+      - /etc/config/rules
+      - /etc/config/alerts
+      - /etc/config/metricflow-alerts.yml
