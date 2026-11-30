@@ -1,0 +1,8 @@
+# Дополнительный overlay к redis-values.yaml. Применять после проверки образа exporter.
+metrics:
+  enabled: true
+  service:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/path: /metrics
+      prometheus.io/port: "9121"

@@ -1,0 +1,3 @@
+# Overlay для существующего Helm-релиза prometheus (не отдельная установка).
+alertmanager:
+  enabled: true

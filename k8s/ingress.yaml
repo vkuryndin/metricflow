@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: metricflow
+  namespace: metricflow
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /analyze
+            pathType: Exact
+            backend:
+              service:
+                name: metricflow
+                port:
+                  name: http
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: metricflow
+                port:
+                  name: http

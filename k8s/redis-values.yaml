@@ -1,0 +1,28 @@
+architecture: standalone
+image:
+  registry: registry-1.docker.io
+  repository: bitnami/redis
+  digest: sha256:4a21b8e5da36576f6248c919b54cca4ed4eb562f0c41de39eaacc4990ab968b4
+auth:
+  enabled: true
+commonConfiguration: |-
+  appendonly yes
+  save ""
+  maxmemory 256mb
+  maxmemory-policy volatile-lru
+master:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  persistence:
+    enabled: true
+    storageClass: standard
+    size: 1Gi
+volumePermissions:
+  enabled: true
+metrics:
+  enabled: false

@@ -1,0 +1,11 @@
+groups:
+  - name: metricflow
+    rules:
+      - alert: MetricFlowHighAnomalyRate
+        expr: sum(increase(metricflow_anomalies_total[1m])) > 5
+        labels:
+          severity: warning
+          application: metricflow
+        annotations:
+          summary: "MetricFlow: более пяти аномалий за минуту"
+          description: "Оценочное число аномалий за последнюю минуту: {{ $value }}."
