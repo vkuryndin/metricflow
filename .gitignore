@@ -1,0 +1,17 @@
+/bin/
+/reports/
+/.idea/
+/.vscode/
+/.env
+/.venv/
+__pycache__/
+*.exe
+*.prof
+*.cover
+*.test
+*.log
+
+/config.json
+
+/verification/
+*.pb.gz

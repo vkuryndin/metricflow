@@ -1,0 +1,152 @@
+openapi: 3.1.0
+info:
+  title: MetricFlow API
+  version: 1.0.0
+  description: HTTP API приема телеметрии и статистической аналитики.
+servers:
+  - url: http://localhost:8080
+paths:
+  /analyze:
+    post:
+      summary: Принять событие и сохранить результат анализа
+      operationId: submitTelemetry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+      responses:
+        '200':
+          description: Событие обработано и зафиксировано в Redis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+    get:
+      summary: Получить последний результат для устройства
+      operationId: latestResult
+      parameters:
+        - name: device_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/DeviceID'
+      responses:
+        '200':
+          description: Последнее сохраненное состояние
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  /healthz:
+    get:
+      summary: Liveness
+      responses:
+        '200':
+          description: Процесс отвечает
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ok }
+  /readyz:
+    get:
+      summary: Readiness включая Redis
+      responses:
+        '200':
+          description: Сервис готов
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ready }
+        '503': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+  /metrics:
+    get:
+      summary: Метрики Prometheus
+      responses:
+        '200':
+          description: Prometheus exposition
+          content:
+            text/plain:
+              schema: { type: string }
+components:
+  schemas:
+    DeviceID:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_.-]+$'
+    Event:
+      type: object
+      additionalProperties: false
+      required: [device_id, timestamp, cpu, rps]
+      properties:
+        device_id: { $ref: '#/components/schemas/DeviceID' }
+        timestamp: { type: string, format: date-time, description: Годы 1970–2200 }
+        cpu: { type: number, minimum: 0, maximum: 100 }
+        rps: { type: number, minimum: 0, maximum: 1000000000 }
+    Signal:
+      type: object
+      required: [actual, rolling_average, forecast_next, baseline_mean, stddev, z_score, anomaly]
+      properties:
+        actual: { type: number }
+        rolling_average: { type: number }
+        forecast_next: { type: number }
+        baseline_mean: { type: [number, 'null'] }
+        stddev: { type: [number, 'null'] }
+        z_score: { type: [number, 'null'] }
+        anomaly: { type: boolean }
+    Result:
+      type: object
+      required: [device_id, timestamp, sequence, window_size, baseline_size, ready, cpu, rps, anomaly]
+      properties:
+        device_id: { $ref: '#/components/schemas/DeviceID' }
+        timestamp: { type: string, format: date-time }
+        sequence: { type: integer, minimum: 1 }
+        window_size: { type: integer, minimum: 1, maximum: 50 }
+        baseline_size: { type: integer, minimum: 0, maximum: 50 }
+        ready: { type: boolean }
+        cpu: { $ref: '#/components/schemas/Signal' }
+        rps: { $ref: '#/components/schemas/Signal' }
+        anomaly: { type: boolean }
+  responses:
+    RateLimited:
+      description: Rate Limiter на экземпляр; выключен по умолчанию
+      headers:
+        Retry-After:
+          schema: { type: string, const: '1' }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { const: rate_limited }
+    Error:
+      description: Ошибка запроса или недоступность сервиса
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }

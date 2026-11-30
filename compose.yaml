@@ -1,0 +1,32 @@
+# Optional isolated local container environment. Redis is not exposed on the host.
+services:
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--protected-mode", "no", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  metricflow:
+    build: .
+    image: metricflow:local
+    environment:
+      REDIS_ADDR: redis:6379
+      REDIS_PREFIX: "metricflow:v1:"
+      CACHE_ENABLED: "true"
+      CACHE_TTL: 60s
+      PPROF_ADDR: ""
+      RATE_LIMIT_ENABLED: "${RATE_LIMIT_ENABLED:-false}"
+      RATE_LIMIT_RPS: "${RATE_LIMIT_RPS:-1000}"
+      RATE_LIMIT_BURST: "${RATE_LIMIT_BURST:-5000}"
+      GOGC: "${GOGC:-100}"
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+volumes:
+  redis-data:

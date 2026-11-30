@@ -1,0 +1,27 @@
+{
+  "http_addr": ":8080",
+  "pprof_addr": "127.0.0.1:6060",
+  "request_timeout": "3s",
+  "redis": {
+    "addr": "127.0.0.1:6379",
+    "password": "",
+    "db": 0,
+    "prefix": "metricflow:v1:",
+    "pool_size": 32,
+    "timeout": "500ms"
+  },
+  "processing": {
+    "workers": 16,
+    "queue_size": 2048,
+    "cas_retries": 32
+  },
+  "cache": {
+    "enabled": true,
+    "ttl": "60s"
+  },
+  "rate_limit": {
+    "enabled": false,
+    "rps": 1000,
+    "burst": 5000
+  }
+}

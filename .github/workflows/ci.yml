@@ -1,0 +1,129 @@
+name: MetricFlow - Build, Test & Publish
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified container image to GHCR
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:8.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 2s
+          --health-retries 20
+    env:
+      REDIS_TEST_ADDR: 127.0.0.1:6379
+      REDIS_TEST_REQUIRED: '1'
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Dependencies and static analysis
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          go mod tidy
+          go mod verify
+          if [[ -n "$(gofmt -l cmd internal)" ]]; then gofmt -l cmd internal; exit 1; fi
+          go vet ./...
+          go list -m all > reports/dependencies.txt
+      - name: Unit, Redis integration, HTTP, analytics and coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -count=1 -json -coverprofile=reports/coverage.out ./... | tee reports/tests.jsonl
+          go tool cover -func=reports/coverage.out | tee reports/coverage.txt
+          go tool cover -html=reports/coverage.out -o reports/coverage.html
+      - name: Race Detector
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./... | tee reports/race.txt
+      - name: Independent synthetic analytics quality gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run ./cmd/verify-analytics | tee reports/analytics.json
+      - name: State decoder fuzzing
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test ./internal/analytics -run '^$' -fuzz '^FuzzDecode$' -fuzztime 5s -parallel 2 | tee reports/fuzz.txt
+      - name: Benchmarks including real Redis
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -run '^$' -bench . -benchmem -benchtime=200ms -count=1 ./... | tee reports/benchmarks.txt
+      - name: Build binary and image
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r\n' < VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          go build -buildvcs=false -trimpath -ldflags "-X main.version=$version" -o /tmp/metricflow ./cmd/metricflow
+          docker build --build-arg GO_VERSION=1.26.3 -t metricflow:ci .
+          size=$(docker image inspect metricflow:ci --format '{{.Size}}')
+          echo "$size" | tee reports/image-size-bytes.txt
+          test "$size" -lt 300000000
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Black-box container and recovery tests; CI load test
+        run: bash scripts/container-smoke.sh metricflow:ci
+      - name: Dependency vulnerability scan (report)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./... | tee reports/vulnerabilities.txt
+      - name: Convert test results to JUnit
+        if: always()
+        run: |
+          if [ -f reports/tests.jsonl ]; then python3 scripts/test-to-junit.py reports/tests.jsonl reports/junit.xml; fi
+      - name: Build summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## MetricFlow CI'
+            echo "- Job status: ${{ job.status }}"
+            if [ -f reports/coverage.txt ]; then echo "- $(tail -n 1 reports/coverage.txt)"; fi
+            if [ -f reports/image-size-bytes.txt ]; then echo "- Image bytes: $(cat reports/image-size-bytes.txt)"; fi
+            echo '- See metricflow-reports for tests, coverage, benchmarks, synthetic analytics and container logs.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload all reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metricflow-reports
+          path: reports/
+          if-no-files-found: warn
+      - name: Publish verified image
+        if: success() && inputs.publish && (github.ref_name == 'master' || github.ref_name == 'main')
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          target="ghcr.io/$repo:${{ steps.build.outputs.version }}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag metricflow:ci "$target"
+          docker push "$target"

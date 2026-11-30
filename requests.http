@@ -1,0 +1,77 @@
+@host = http://localhost:8080
+@device = iot-demo
+
+### 1. Liveness
+GET {{host}}/healthz
+
+### 2. Readiness (requires Redis)
+GET {{host}}/readyz
+
+### 3. Submit first observation
+POST {{host}}/analyze
+Content-Type: application/json
+
+{
+  "device_id": "{{device}}",
+  "timestamp": "2026-11-30T10:00:00Z",
+  "cpu": 45,
+  "rps": 1000
+}
+
+### 4. Submit another normal observation
+POST {{host}}/analyze
+Content-Type: application/json
+
+{
+  "device_id": "{{device}}",
+  "timestamp": "2026-11-30T10:00:01Z",
+  "cpu": 46,
+  "rps": 1020
+}
+
+### 5. Submit CPU spike (warm up with scripts/seed.ps1 first for anomaly evaluation)
+POST {{host}}/analyze
+Content-Type: application/json
+
+{
+  "device_id": "{{device}}",
+  "timestamp": "2026-11-30T10:00:02Z",
+  "cpu": 98,
+  "rps": 1000
+}
+
+### 6. Latest result
+GET {{host}}/analyze?device_id={{device}}
+
+### 7. Metrics
+GET {{host}}/metrics
+
+### 8. Invalid CPU (400)
+POST {{host}}/analyze
+Content-Type: application/json
+
+{"device_id":"{{device}}","timestamp":"2026-11-30T10:00:00Z","cpu":101,"rps":1000}
+
+### 9. Missing field (400)
+POST {{host}}/analyze
+Content-Type: application/json
+
+{"device_id":"{{device}}","timestamp":"2026-11-30T10:00:00Z","rps":1000}
+
+### 10. Invalid ID (400)
+GET {{host}}/analyze?device_id=invalid%20id
+
+### 11. Unknown device (404 if no events previously submitted)
+GET {{host}}/analyze?device_id=never-seeded-example
+
+### 12. Unsupported method (405)
+DELETE {{host}}/analyze
+
+### 13. Wrong media type (415)
+POST {{host}}/analyze
+Content-Type: text/plain
+
+hello
+
+### 14. pprof index (only local)
+GET http://127.0.0.1:6060/debug/pprof/
