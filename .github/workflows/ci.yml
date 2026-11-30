@@ -1,12 +1,6 @@
 name: MetricFlow - Build, Test & Publish
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish the verified container image to GHCR
-        required: false
-        type: boolean
-        default: false
 permissions:
   contents: read
   packages: write
@@ -116,7 +110,7 @@ jobs:
           path: reports/
           if-no-files-found: warn
       - name: Publish verified image
-        if: success() && inputs.publish && (github.ref_name == 'master' || github.ref_name == 'main')
+        if: success() && (github.ref_name == 'master' || github.ref_name == 'main')
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
