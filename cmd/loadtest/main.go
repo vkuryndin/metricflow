@@ -23,12 +23,13 @@ import (
 const maxDispatchDelay = 250 * time.Millisecond
 
 type outcome struct {
-	status     int
-	ms         float64
-	dispatchMS float64
-	totalMS    float64
-	err        string
-	dropped    bool
+	status      int
+	ms          float64
+	dispatchMS  float64
+	totalMS     float64
+	err         string
+	dropped     bool
+	observation *anomalyObservation
 }
 type telemetry struct {
 	DeviceID  string    `json:"device_id"`
@@ -44,6 +45,126 @@ func payload(j task, id string, devices int) telemetry {
 		cpu = 90
 	}
 	return telemetry{id, j.at.UTC(), cpu, 1000 + 30*wave}
+}
+
+// The synthetic label is independent of the detector: only CPU=90 is injected.
+// Score the combined event-level anomaly flag, as in internal/quality.
+type anomalyObservation struct {
+	expected bool
+	state    string // http_failed, invalid_response, warmup, evaluated
+	detected bool
+}
+
+type anomalyStats struct {
+	SentEvents              int      `json:"sent_events"`
+	SentAnomalies           int      `json:"sent_anomalies"`
+	HTTPFailedEvents        int      `json:"http_failed_events"`
+	HTTPFailedAnomalies     int      `json:"http_failed_anomalies"`
+	InvalidResponses        int      `json:"invalid_responses"`
+	InvalidAnomalyResponses int      `json:"invalid_anomaly_responses"`
+	WarmupEvents            int      `json:"warmup_events"`
+	WarmupAnomalies         int      `json:"warmup_anomalies"`
+	EvaluatedEvents         int      `json:"evaluated_events"`
+	ExpectedAnomalies       int      `json:"expected_anomalies"`
+	DetectedAnomalies       int      `json:"detected_anomalies"`
+	TP                      int      `json:"true_positive"`
+	FP                      int      `json:"false_positive"`
+	FN                      int      `json:"false_negative"`
+	TN                      int      `json:"true_negative"`
+	Recall                  *float64 `json:"recall"`
+	Precision               *float64 `json:"precision"`
+	FPR                     *float64 `json:"false_positive_rate"`
+	Accuracy                *float64 `json:"accuracy"`
+}
+
+func (s *anomalyStats) add(o anomalyObservation) {
+	s.SentEvents++
+	if o.expected {
+		s.SentAnomalies++
+	}
+	switch o.state {
+	case "http_failed":
+		s.HTTPFailedEvents++
+		if o.expected {
+			s.HTTPFailedAnomalies++
+		}
+	case "invalid_response":
+		s.InvalidResponses++
+		if o.expected {
+			s.InvalidAnomalyResponses++
+		}
+	case "warmup":
+		s.WarmupEvents++
+		if o.expected {
+			s.WarmupAnomalies++
+		}
+	case "evaluated":
+		s.EvaluatedEvents++
+		if o.expected {
+			s.ExpectedAnomalies++
+		}
+		if o.detected {
+			s.DetectedAnomalies++
+		}
+		switch {
+		case o.expected && o.detected:
+			s.TP++
+		case o.expected:
+			s.FN++
+		case o.detected:
+			s.FP++
+		default:
+			s.TN++
+		}
+	}
+}
+
+func ratioOrNull(n, d int) *float64 {
+	if d == 0 {
+		return nil
+	}
+	r := float64(n) / float64(d)
+	return &r
+}
+
+func (s *anomalyStats) finish() {
+	s.Recall = ratioOrNull(s.TP, s.TP+s.FN)
+	s.Precision = ratioOrNull(s.TP, s.TP+s.FP)
+	s.FPR = ratioOrNull(s.FP, s.FP+s.TN)
+	s.Accuracy = ratioOrNull(s.TP+s.TN, s.EvaluatedEvents)
+}
+
+// Match the response to the specific POST, not the current state of another request.
+func observeResponse(o *anomalyObservation, body []byte, sent telemetry) {
+	var r struct {
+		DeviceID     string    `json:"device_id"`
+		Timestamp    time.Time `json:"timestamp"`
+		BaselineSize *int      `json:"baseline_size"`
+		Ready        *bool     `json:"ready"`
+		Anomaly      *bool     `json:"anomaly"`
+		CPU          struct {
+			Actual  *float64 `json:"actual"`
+			Anomaly *bool    `json:"anomaly"`
+		} `json:"cpu"`
+		RPS struct {
+			Actual  *float64 `json:"actual"`
+			Anomaly *bool    `json:"anomaly"`
+		} `json:"rps"`
+	}
+	o.state = "invalid_response"
+	if json.Unmarshal(body, &r) != nil || r.DeviceID != sent.DeviceID || !r.Timestamp.Equal(sent.Timestamp) ||
+		r.BaselineSize == nil || r.Ready == nil || r.Anomaly == nil || r.CPU.Actual == nil || r.RPS.Actual == nil ||
+		r.CPU.Anomaly == nil || r.RPS.Anomaly == nil || *r.CPU.Actual != sent.CPU || *r.RPS.Actual != sent.RPS ||
+		*r.BaselineSize < 0 || *r.BaselineSize > 50 || *r.Ready != (*r.BaselineSize == 50) ||
+		*r.Anomaly != (*r.CPU.Anomaly || *r.RPS.Anomaly) {
+		return
+	}
+	if !*r.Ready {
+		o.state = "warmup"
+		return
+	}
+	o.state = "evaluated"
+	o.detected = *r.Anomaly
 }
 
 func queueCapacity(rate, workers int) int {
@@ -79,6 +200,7 @@ type report struct {
 	P99TotalMS      float64        `json:"p99_scheduled_to_response_ms"`
 	StatusCounts    map[int]int    `json:"status_counts"`
 	ErrorCounts     map[string]int `json:"error_counts"`
+	Anomalies       *anomalyStats  `json:"anomaly_stats,omitempty"`
 }
 
 func percentile(sorted []float64, p float64) float64 {
@@ -105,6 +227,7 @@ func run(args []string, output, errOutput io.Writer) int {
 	workers := flags.Int("workers", 100, "HTTP concurrency")
 	devices := flags.Int("devices", 100, "number of virtual devices")
 	prefix := flags.String("prefix", "load", "device ID prefix; GET must use pre-seeded IDs")
+	collectAnomalies := flags.Bool("anomaly-stats", false, "score synthetic anomalies in POST responses")
 	minRPS := flags.Float64("min-rps", 0, "minimum achieved successful RPS; 0 disables threshold")
 	minSuccess := flags.Float64("min-success", .99, "minimum success rate including dropped generator tasks")
 	maxP95 := flags.Float64("max-p95-ms", 0, "P95 ceiling; 0 disables threshold")
@@ -115,7 +238,7 @@ func run(args []string, output, errOutput io.Writer) int {
 		return 2
 	}
 	u, err := url.Parse(*base)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || (*mode != "post" && *mode != "get") || *rate < 1 || *rate > 100000 || *duration < time.Second || *duration > time.Hour || *workers < 1 || *workers > 2000 || *devices < 1 || *devices > 100000 || *minSuccess < 0 || *minSuccess > 1 || *minRPS < 0 || *maxP95 < 0 || *prefix == "" {
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || (*mode != "post" && *mode != "get") || *rate < 1 || *rate > 100000 || *duration < time.Second || *duration > time.Hour || *workers < 1 || *workers > 2000 || *devices < 1 || *devices > 100000 || *minSuccess < 0 || *minSuccess > 1 || *minRPS < 0 || *maxP95 < 0 || *prefix == "" || (*collectAnomalies && *mode != "post") {
 		fmt.Fprintln(errOutput, "invalid load parameters")
 		return 2
 	}
@@ -154,8 +277,10 @@ func run(args []string, output, errOutput io.Writer) int {
 				id := ids[j.index%*devices]
 				var req *http.Request
 				var e error
+				var sent telemetry
 				if *mode == "post" {
-					body, marshalErr := json.Marshal(payload(j, id, *devices))
+					sent = payload(j, id, *devices)
+					body, marshalErr := json.Marshal(sent)
 					if marshalErr != nil {
 						out <- outcome{err: marshalErr.Error(), dispatchMS: float64(time.Since(j.at)) / float64(time.Millisecond)}
 						continue
@@ -177,25 +302,44 @@ func run(args []string, output, errOutput io.Writer) int {
 					out <- outcome{err: e.Error(), dispatchMS: dispatchMS}
 					continue
 				}
+				var observation *anomalyObservation
+				if *collectAnomalies {
+					observation = &anomalyObservation{expected: sent.CPU == 90, state: "http_failed"}
+				}
 				resp, e := client.Do(req)
 				if e != nil {
-					out <- outcome{err: e.Error(), dispatchMS: dispatchMS}
+					out <- outcome{err: e.Error(), dispatchMS: dispatchMS, observation: observation}
 					continue
 				}
-				_, e = io.Copy(io.Discard, resp.Body)
+				var responseBody []byte
+				if observation != nil && resp.StatusCode == http.StatusOK {
+					responseBody, e = io.ReadAll(io.LimitReader(resp.Body, 65537))
+				} else {
+					_, e = io.Copy(io.Discard, resp.Body)
+				}
 				resp.Body.Close()
 				end := time.Now()
 				ms := float64(end.Sub(start)) / float64(time.Millisecond)
 				totalMS := float64(end.Sub(j.at)) / float64(time.Millisecond)
+				if observation != nil && e == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+					if resp.StatusCode == http.StatusOK && len(responseBody) <= 65536 {
+						observeResponse(observation, responseBody, sent)
+					} else {
+						observation.state = "invalid_response"
+					}
+				}
 				if e != nil {
-					out <- outcome{status: resp.StatusCode, ms: ms, dispatchMS: dispatchMS, totalMS: totalMS, err: e.Error()}
+					out <- outcome{status: resp.StatusCode, ms: ms, dispatchMS: dispatchMS, totalMS: totalMS, err: e.Error(), observation: observation}
 				} else {
-					out <- outcome{status: resp.StatusCode, ms: ms, dispatchMS: dispatchMS, totalMS: totalMS}
+					out <- outcome{status: resp.StatusCode, ms: ms, dispatchMS: dispatchMS, totalMS: totalMS, observation: observation}
 				}
 			}
 		}()
 	}
 	r := report{Mode: *mode, TargetRPS: *rate, DurationSeconds: duration.Seconds(), Scheduled: total, StatusCounts: map[int]int{}, ErrorCounts: map[string]int{}}
+	if *collectAnomalies {
+		r.Anomalies = &anomalyStats{}
+	}
 	times := make([]float64, 0, min(total, 300000))
 	totalTimes := make([]float64, 0, min(total, 300000))
 	var sum, dispatchSum float64
@@ -208,6 +352,9 @@ func run(args []string, output, errOutput io.Writer) int {
 				continue
 			}
 			r.Completed++
+			if o.observation != nil {
+				r.Anomalies.add(*o.observation)
+			}
 			dispatchSum += o.dispatchMS
 			r.MaxDispatchMS = max(r.MaxDispatchMS, o.dispatchMS)
 			if o.status != 0 {
@@ -266,12 +413,15 @@ func run(args []string, output, errOutput io.Writer) int {
 		r.P95TotalMS = percentile(totalTimes, .95)
 		r.P99TotalMS = percentile(totalTimes, .99)
 	}
+	if r.Anomalies != nil {
+		r.Anomalies.finish()
+	}
 	enc := json.NewEncoder(output)
 	enc.SetIndent("", "  ")
 	if e := enc.Encode(r); e != nil {
 		return 2
 	}
-	if r.SuccessRPS < *minRPS || r.SuccessRate < *minSuccess || (*maxP95 > 0 && r.P95MS >= *maxP95) {
+	if (r.Anomalies != nil && r.Anomalies.InvalidResponses > 0) || r.SuccessRPS < *minRPS || r.SuccessRate < *minSuccess || (*maxP95 > 0 && r.P95MS >= *maxP95) {
 		return 1
 	}
 	return 0
