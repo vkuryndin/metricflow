@@ -22,3 +22,10 @@ spec:
                 name: metricflow
                 port:
                   name: http
+          - path: /metrics
+            pathType: Exact
+            backend:
+              service:
+                name: metricflow
+                port:
+                  name: http
