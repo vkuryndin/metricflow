@@ -216,6 +216,8 @@ func percentile(sorted []float64, p float64) float64 {
 	}
 	return sorted[i]
 }
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func run(args []string, output, errOutput io.Writer) int {
 	flags := flag.NewFlagSet("loadtest", flag.ContinueOnError)
@@ -238,7 +240,7 @@ func run(args []string, output, errOutput io.Writer) int {
 		return 2
 	}
 	u, err := url.Parse(*base)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || (*mode != "post" && *mode != "get") || *rate < 1 || *rate > 100000 || *duration < time.Second || *duration > time.Hour || *workers < 1 || *workers > 2000 || *devices < 1 || *devices > 100000 || *minSuccess < 0 || *minSuccess > 1 || *minRPS < 0 || *maxP95 < 0 || *prefix == "" || (*collectAnomalies && *mode != "post") {
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || (*mode != "post" && *mode != "get") || *rate < 1 || *rate > 100000 || *duration < time.Second || *duration > time.Hour || *workers < 1 || *workers > 2000 || *devices < 1 || *devices > 100000 || !finite(*minSuccess) || !finite(*minRPS) || !finite(*maxP95) || *minSuccess < 0 || *minSuccess > 1 || *minRPS < 0 || *maxP95 < 0 || *prefix == "" || (*collectAnomalies && *mode != "post") {
 		fmt.Fprintln(errOutput, "invalid load parameters")
 		return 2
 	}

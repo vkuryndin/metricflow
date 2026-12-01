@@ -78,8 +78,8 @@ func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
 }
 
-// The lazy atomic handles mirror UserFlow's optimized WrapMethod. Only actual
-// response statuses are registered; arbitrary paths and methods are normalized.
+// Lazy atomic handles register only actual response statuses.
+// Arbitrary paths and methods are normalized.
 func (m *Metrics) HTTP(method, route string, status int, elapsed time.Duration) {
 	ri, mi := 4, 7
 	switch route {

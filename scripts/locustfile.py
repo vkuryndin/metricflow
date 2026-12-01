@@ -1,4 +1,4 @@
-"""MetricFlow: 100 simulated devices, target 500 POST requests/s."""
+"""MetricFlow: POST load and anomaly scoring for 100 simulated devices by default."""
 
 import json
 import math
@@ -11,7 +11,9 @@ from gevent import sleep
 from locust import FastHttpUser, constant_throughput, events, task
 
 DEVICES = 100
-REQUESTS_PER_USER = 11
+REQUESTS_PER_USER = float(os.getenv("METRICFLOW_REQUESTS_PER_USER", "11"))
+if not math.isfinite(REQUESTS_PER_USER) or REQUESTS_PER_USER <= 0:
+    raise ValueError("METRICFLOW_REQUESTS_PER_USER must be finite and positive")
 _device_ids = count()
 
 
@@ -150,5 +152,6 @@ class MetricFlowUser(FastHttpUser):
                     state, detected = observe_response(response.json(), payload)
                 except (ValueError, KeyError, TypeError, AttributeError):
                     _stats.add(expected, "invalid_response")
+                    response.failure("invalid analytics result")
                 else:
                     _stats.add(expected, state, detected)

@@ -7,7 +7,7 @@ import (
 )
 
 // Limiter is a per-process token bucket. Clock sampling and reservation are
-// serialized (as in UserFlow); a delayed goroutine cannot rewind the clock.
+// serialized; a delayed goroutine cannot rewind the clock.
 // Nil disables rate limiting. All analysis routes share one burst.
 type Limiter struct {
 	mu                  sync.Mutex

@@ -65,6 +65,13 @@ func TestControlledLoad(t *testing.T) {
 	if code := run([]string{"-rps", "0"}, &out, &errOut); code != 2 {
 		t.Fatal(code)
 	}
+	for _, option := range []string{"-min-rps", "-min-success", "-max-p95-ms"} {
+		for _, value := range []string{"NaN", "+Inf", "-Inf"} {
+			if code := run([]string{option, value}, &out, &errOut); code != 2 {
+				t.Fatalf("%s %s: code=%d, want 2", option, value, code)
+			}
+		}
+	}
 }
 
 func TestPayloadCompatibility(t *testing.T) {

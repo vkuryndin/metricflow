@@ -1,4 +1,7 @@
-"""HTTP telemetry simulation. Each Locust user owns one virtual device."""
+"""Supplementary POST/GET/mixed HTTP load scenario without anomaly scoring.
+Use scripts/locustfile.py for the main POST and anomaly experiments.
+Each Locust user owns one virtual device.
+"""
 import itertools
 import math
 import os

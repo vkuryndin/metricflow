@@ -10,12 +10,6 @@ server:
 scrapeConfigs:
   kubernetes-pods:
     scrape_interval: 15s
-  userflow:
-    scrape_interval: 5s
-    scrape_timeout: 3s
-    metrics_path: /metrics
-    static_configs:
-      - targets: []
 
 serverFiles:
   prometheus.yml:

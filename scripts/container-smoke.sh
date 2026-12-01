@@ -53,7 +53,7 @@ wait_status 18080 200
 wait_status 18081 200
 curl -fsS 'http://127.0.0.1:18081/analyze?device_id=smoke-shared' | python3 -c 'import sys,json; assert json.load(sys.stdin)["sequence"]==51'
 printf 'Redis outage: readiness 503; liveness 200; ingestion failed safely; recovery: readiness 200, stored sequence=51.\n' | tee reports/recovery.txt
-# Short portable CI smoke-load; the formal >=1000 RPS experiment is on the Ubuntu VM.
+# Short portable CI smoke-load; the main load generators run on Windows.
 go run ./cmd/loadtest -url http://127.0.0.1:18080 -mode post -rps 200 -duration 15s -workers 50 -devices 100 -prefix ci -min-rps 100 -min-success 0.99 | tee reports/container-load.json
 
 # Check the optional per-instance rate limiter on a separate process.

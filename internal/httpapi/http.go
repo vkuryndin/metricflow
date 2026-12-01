@@ -69,7 +69,7 @@ func (r *recorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
-// Like UserFlow, return wrappers to the pool only after synchronous handling.
+// Return wrappers to the pool only after synchronous handling.
 var recorderPool = sync.Pool{New: func() any { return new(recorder) }}
 
 func (r *recorder) WriteString(s string) (int, error) {
