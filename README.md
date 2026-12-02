@@ -278,20 +278,20 @@ Workflow [`ci.yml`](.github/workflows/ci.yml) запускается вручн�
 
 ## Мониторинг
 
-Prometheus собирает HTTP-метрики, показатели аналитики, очереди, CAS, Redis и Go Runtime через `/metrics`. Примеры запросов для Grafana:
+Prometheus собирает HTTP-метрики, показатели аналитики, очереди, CAS, Redis и Go Runtime через `/metrics`. Примеры запросов для Grafana в Kubernetes (метрики Docker Swarm собираются отдельно по job `metricflow-swarm`):
 
 | Показатель | PromQL |
 |---|---|
-| Успешные POST, RPS | `sum(rate(metricflow_http_requests_total{route="/analyze",method="POST",status="200"}[1m]))` |
-| Ошибки HTTP в секунду | `sum(rate(metricflow_http_requests_total{route="/analyze",status=~"[45].."}[1m]))` |
-| P95 POST, мс | `1000 * histogram_quantile(0.95, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{route="/analyze",method="POST"}[1m])))` |
-| Аномалии за минуту | `sum(increase(metricflow_anomalies_total[1m]))` |
-| Глубина очереди | `sum(metricflow_queue_depth)` |
-| Конфликты CAS в секунду | `sum(rate(metricflow_cas_conflicts_total[1m]))` |
-| Cache hit ratio, % | `100 * sum(rate(metricflow_cache_lookups_total{outcome="hit"}[1m])) / clamp_min(sum(rate(metricflow_cache_lookups_total[1m])), 1e-9)` |
-| Ошибки Redis в секунду | `sum(rate(metricflow_redis_operations_total{outcome="error"}[1m]))` |
+| Успешные POST, RPS | `sum(rate(metricflow_http_requests_total{namespace="metricflow",app="metricflow",job="kubernetes-pods",route="/analyze",method="POST",status="200"}[1m]))` |
+| Ошибки HTTP в секунду | `sum(rate(metricflow_http_requests_total{namespace="metricflow",app="metricflow",job="kubernetes-pods",route="/analyze",status=~"[45].."}[1m]))` |
+| P95 POST, мс | `1000 * histogram_quantile(0.95, sum by (le) (rate(metricflow_http_request_duration_seconds_bucket{namespace="metricflow",app="metricflow",job="kubernetes-pods",route="/analyze",method="POST"}[1m])))` |
+| Аномалии за минуту | `sum(increase(metricflow_anomalies_total{namespace="metricflow",app="metricflow",job="kubernetes-pods"}[1m]))` |
+| Глубина очереди | `sum(metricflow_queue_depth{namespace="metricflow",app="metricflow",job="kubernetes-pods"})` |
+| Конфликты CAS в секунду | `sum(rate(metricflow_cas_conflicts_total{namespace="metricflow",app="metricflow",job="kubernetes-pods"}[1m]))` |
+| Cache hit ratio, % | `100 * sum(rate(metricflow_cache_lookups_total{namespace="metricflow",app="metricflow",job="kubernetes-pods",outcome="hit"}[1m])) / clamp_min(sum(rate(metricflow_cache_lookups_total{namespace="metricflow",app="metricflow",job="kubernetes-pods"}[1m])), 1e-9)` |
+| Ошибки Redis в секунду | `sum(rate(metricflow_redis_operations_total{namespace="metricflow",app="metricflow",job="kubernetes-pods",outcome="error"}[1m]))` |
 
-`metricflow_last_observation` содержит последнюю телеметрию, средние, прогнозы и Z-score по каждой реплике. Счетчики учитывают все аномалии, а журнал — не более одного примера в секунду на экземпляр. Условие предупреждения: `sum(increase(metricflow_anomalies_total[1m])) > 5`.
+`metricflow_last_observation` содержит последнюю телеметрию, средние, прогнозы и Z-score по каждой реплике. Счетчики учитывают все аномалии, а журнал — не более одного примера в секунду на экземпляр. Условие предупреждения: `sum(increase(metricflow_anomalies_total{namespace="metricflow",app="metricflow"}[1m])) > 5`.
 
 Для локального профилирования доступен отдельный порт pprof:
 

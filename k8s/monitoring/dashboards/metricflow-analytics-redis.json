@@ -14,7 +14,7 @@
     "metricflow"
   ],
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "editable": true,
   "refresh": "10s",
   "time": {
@@ -56,7 +56,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_events_processed_total[5m]))",
+          "expr": "sum(rate(metricflow_events_processed_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m]))",
           "legendFormat": "Обработано",
           "range": true
         },
@@ -66,7 +66,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_events_evaluated_total[5m]))",
+          "expr": "sum(rate(metricflow_events_evaluated_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m]))",
           "legendFormat": "Оценено",
           "range": true
         }
@@ -106,7 +106,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum((60 * rate(metricflow_anomalies_total[5m])))",
+          "expr": "sum((60 * rate(metricflow_anomalies_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m])))",
           "legendFormat": "Аномалии",
           "range": true
         },
@@ -157,7 +157,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "metricflow_last_observation{signal=\"cpu\",kind=~\"actual|rolling_average|forecast_next\"}",
+          "expr": "metricflow_last_observation{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\",signal=\"cpu\",kind=~\"actual|rolling_average|forecast_next\"}",
           "legendFormat": "{{pod}} {{kind}}",
           "range": true
         }
@@ -197,7 +197,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "metricflow_last_observation{signal=\"rps\",kind=~\"actual|rolling_average|forecast_next\"}",
+          "expr": "metricflow_last_observation{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\",signal=\"rps\",kind=~\"actual|rolling_average|forecast_next\"}",
           "legendFormat": "{{pod}} {{kind}}",
           "range": true
         }
@@ -237,7 +237,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "metricflow_last_observation{kind=\"z_score\"}",
+          "expr": "metricflow_last_observation{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\",kind=\"z_score\"}",
           "legendFormat": "{{pod}} {{signal}}",
           "range": true
         },
@@ -297,7 +297,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (signal) ((60 * rate(metricflow_signal_anomalies_total[5m])))",
+          "expr": "sum by (signal) ((60 * rate(metricflow_signal_anomalies_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m])))",
           "legendFormat": "{{signal}}",
           "range": true
         }
@@ -337,7 +337,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "100 * sum(rate(metricflow_cache_lookups_total{outcome=\"hit\"}[5m])) / clamp_min(sum(rate(metricflow_cache_lookups_total[5m])), 1e-9)",
+          "expr": "100 * sum(rate(metricflow_cache_lookups_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\",outcome=\"hit\"}[5m])) / clamp_min(sum(rate(metricflow_cache_lookups_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m])), 1e-9)",
           "legendFormat": "Hit ratio",
           "range": true
         }
@@ -377,7 +377,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (outcome) (rate(metricflow_cache_lookups_total[5m]))",
+          "expr": "sum by (outcome) (rate(metricflow_cache_lookups_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m]))",
           "legendFormat": "{{outcome}}",
           "range": true
         }
@@ -417,7 +417,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le,operation) (rate(metricflow_redis_operation_duration_seconds_bucket[5m])))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le,operation) (rate(metricflow_redis_operation_duration_seconds_bucket{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m])))",
           "legendFormat": "{{operation}}",
           "range": true
         }
@@ -457,7 +457,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (operation) (rate(metricflow_redis_operations_total{outcome=\"error\"}[5m]))",
+          "expr": "sum by (operation) (rate(metricflow_redis_operations_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\",outcome=\"error\"}[5m]))",
           "legendFormat": "{{operation}}",
           "range": true
         }
@@ -497,7 +497,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_cas_conflicts_total[5m]))",
+          "expr": "sum(rate(metricflow_cas_conflicts_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m]))",
           "legendFormat": "CAS/s",
           "range": true
         },
@@ -507,7 +507,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(metricflow_queue_depth)",
+          "expr": "sum(metricflow_queue_depth{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"})",
           "legendFormat": "Очередь",
           "range": true
         },
@@ -517,7 +517,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum(rate(metricflow_queue_rejected_total[5m]))",
+          "expr": "sum(rate(metricflow_queue_rejected_total{namespace=\"metricflow\",app=\"metricflow\",job=\"kubernetes-pods\"}[5m]))",
           "legendFormat": "Отклонено/s",
           "range": true
         }
