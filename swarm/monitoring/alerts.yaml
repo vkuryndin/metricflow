@@ -1,31 +1,40 @@
-# Merge this group into the existing Prometheus rule file or chart values.
-groups:
-  - name: metricflow-swarm
-    rules:
-      - alert: MetricFlowSwarmHighAnomalyRate
-        expr: sum(increase(metricflow_anomalies_total{job="metricflow-swarm"}[1m])) > 5
-        labels:
-          severity: warning
-          application: metricflow
-          platform: swarm
-        annotations:
-          summary: "MetricFlow Swarm: более пяти аномалий за минуту"
-          description: "Оценочное число аномалий за последнюю минуту: {{ $value }}."
-      - alert: MetricFlowSwarmUnavailable
-        expr: absent(up{job="metricflow-swarm"} == 1)
-        for: 1m
-        labels:
-          severity: critical
-          application: metricflow
-          platform: swarm
-        annotations:
-          summary: "Нет доступных реплик MetricFlow Swarm"
-      - alert: MetricFlowSwarmRedisUnavailable
-        expr: absent(redis_up{job="metricflow-swarm-redis"} == 1)
-        for: 1m
-        labels:
-          severity: critical
-          application: metricflow
-          platform: swarm
-        annotations:
-          summary: "Redis MetricFlow Swarm недоступен"
+serverFiles:
+  prometheus.yml:
+    rule_files:
+      - /etc/config/recording_rules.yml
+      - /etc/config/alerting_rules.yml
+      - /etc/config/rules
+      - /etc/config/alerts
+      - /etc/config/metricflow-alerts.yml
+      - /etc/config/metricflow-swarm-alerts.yml
+  metricflow-swarm-alerts.yml:
+    groups:
+      - name: metricflow-swarm
+        rules:
+          - alert: MetricFlowSwarmHighAnomalyRate
+            expr: sum(increase(metricflow_anomalies_total{job="metricflow-swarm"}[1m])) > 5
+            labels:
+              severity: warning
+              application: metricflow
+              platform: swarm
+            annotations:
+              summary: "MetricFlow Swarm: более пяти аномалий за минуту"
+              description: "Оценочное число аномалий за последнюю минуту: {{ $value }}."
+          - alert: MetricFlowSwarmUnavailable
+            expr: absent(up{job="metricflow-swarm"} == 1)
+            for: 1m
+            labels:
+              severity: critical
+              application: metricflow
+              platform: swarm
+            annotations:
+              summary: "Нет доступных реплик MetricFlow Swarm"
+          - alert: MetricFlowSwarmRedisUnavailable
+            expr: absent(redis_up{job="metricflow-swarm-redis"} == 1)
+            for: 1m
+            labels:
+              severity: critical
+              application: metricflow
+              platform: swarm
+            annotations:
+              summary: "Redis MetricFlow Swarm недоступен"
