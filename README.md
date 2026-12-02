@@ -120,7 +120,7 @@ Rate Limiter использует алгоритм token bucket и примен�
 
 ### Локальный запуск
 
-Требуются Go и доступный Redis. На Windows (PowerShell):
+Требуются Go 1.27.4 или более новая совместимая версия и доступный экземпляр Redis. На Windows (PowerShell):
 
 ```powershell
 Copy-Item config.example.json config.json
@@ -151,7 +151,7 @@ Compose запускает сервис и отдельный Redis во вну�
 
 ### Развертывание в Kubernetes
 
-MetricFlow развертывается в отдельном namespace `metricflow` двухузлового кластера Minikube. Для внешнего доступа используется Traefik, для автоматического масштабирования — HPA и Metrics Server. Redis устанавливается с использованием Helm.
+MetricFlow развертывается в отдельном namespace `metricflow` двухузлового кластера Minikube. Для внешнего доступа используется Traefik, для автоматического масштабирования — HPA и Metrics Server. Redis устанавливается через Helm-чарт Bitnami в конфигурации standalone (StatefulSet с PVC).
 
 | Файл | Назначение |
 |---|---|
@@ -165,6 +165,38 @@ MetricFlow развертывается в отдельном namespace `metricf
 | [`alerts.yaml`](k8s/monitoring/alerts.yaml) | Правило оповещения при обнаружении аномалий |
 
 Конфигурации дашбордов Grafana находятся в каталоге [`k8s/monitoring/dashboards`](k8s/monitoring/dashboards). Для развертывания используется Docker-образ из GHCR. Пароль Redis передается через Kubernetes Secret. При обновлении общего Prometheus настройки других приложений сохраняются отдельно от конфигурации MetricFlow.
+
+#### Развертывание приложения
+
+Команды выполняются из корневого каталога репозитория на машине с Minikube и Helm. Используется существующий кластер с Traefik и стандартным StorageClass.
+
+```bash
+minikube start
+minikube addons enable metrics-server
+minikube kubectl -- get nodes
+minikube kubectl -- get ingressclass
+
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo update
+helm upgrade --install redis bitnami/redis \
+  --namespace metricflow --create-namespace \
+  -f k8s/redis-values.yaml --wait
+
+minikube kubectl -- apply -f k8s/deployment.yaml -f k8s/service.yaml
+minikube kubectl -- apply -f k8s/ingress.yaml -f k8s/hpa.yaml
+minikube kubectl -- rollout status deployment/metricflow -n metricflow
+minikube kubectl -- get pods,svc,ingress,hpa -n metricflow
+```
+
+Для доступа через Ingress запустите перенаправление порта:
+
+```bash
+minikube kubectl -- port-forward -n kube-system svc/traefik 8083:80
+```
+
+В другом терминале проверьте `curl -fsS http://127.0.0.1:8083/healthz` и `curl -fsS http://127.0.0.1:8083/metrics`. Для доступа с рабочей станции укажите адрес сетевого интерфейса Ubuntu VM в параметре `--address`.
+
+Для мониторинга используются существующие Prometheus и Grafana. При обновлении Helm-релиза Prometheus к его текущей конфигурации добавляются `k8s/monitoring/alertmanager-values.yaml` и `k8s/monitoring/alerts.yaml`. Для Redis Exporter применяется дополнительный файл `k8s/monitoring/redis-metrics-values.yaml` вместе с основным `k8s/redis-values.yaml`. Дашборды импортируются из каталога `k8s/monitoring/dashboards`.
 
 ## Тестирование
 
@@ -303,6 +335,8 @@ go tool pprof -top -inuse_space 'http://127.0.0.1:6060/debug/pprof/heap?gc=1'
 | Kubernetes | Locust | 500 | 152 241 | 31 |
 | Kubernetes | Locust (аномалии) | 1100 | 329 446 | 35 |
 
+При целевой нагрузке 500 RPS в течение 300 с HPA увеличил количество реплик с двух до четырех (максимальная зафиксированная загрузка CPU — 133% от requests при целевом уровне 70%). В тесте Go Loadtest успешно обработано 149 864 запроса без HTTP-ошибок, генератор пропустил 136 запланированных запросов. Фактическая интенсивность — 499,55 RPS, P99 — 17,86 мс.
+
 ### Результаты оптимизации
 
 | Показатель | До | После |
@@ -352,6 +386,8 @@ MetricFlow 1.0.1 развернут в двухузловом кластере D
 
 Конфигурация развертывания — [`swarm/stack.yaml`](swarm/stack.yaml). Две реплики MetricFlow размещаются на разных узлах (`max_replicas_per_node: 1`). Для взаимодействия сервисов используется Overlay Network, для балансировки запросов — Routing Mesh. Конфигурация Redis включает AOF, постоянный том и политику вытеснения `volatile-lru`. Пароли хранятся в Docker Secrets.
 
+Для развертывания необходим предварительно созданный двухузловой кластер Docker Swarm с одним управляющим и одним рабочим узлом.
+
 Развертывание на Manager из корневого каталога репозитория:
 
 ```bash
@@ -365,6 +401,12 @@ sudo bash swarm/scripts/status.sh
 Используются Prometheus, Grafana и Alertmanager, развернутые в локальном Minikube. Metrics Bridge обеспечивает автоматическое обнаружение реплик и доступ к метрикам каждого экземпляра MetricFlow.
 
 Конфигурация мониторинга, правила оповещений и два дашборда Grafana находятся в каталоге [`swarm/monitoring/`](swarm/monitoring/).
+
+Автоматизированные тесты Metrics Bridge: [`test_metrics_bridge.py`](swarm/monitoring/test_metrics_bridge.py). Запуск из корневого каталога репозитория:
+
+```bash
+python -m unittest discover -s swarm/monitoring -p "test_*.py"
+```
 
 Проверены ручное горизонтальное масштабирование, распределение реплик между узлами, автоматическое восстановление контейнера и срабатывание оповещений о недоступности приложения и превышении порога количества аномалий.
 
