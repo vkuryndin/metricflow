@@ -1,0 +1,26 @@
+# Merge with existing Helm values; do not replace other extraScrapeConfigs.
+# Replace the address if the Manager public IP changes.
+extraScrapeConfigs: |
+  - job_name: metricflow-swarm
+    scrape_interval: 15s
+    scrape_timeout: 8s
+    http_sd_configs:
+      - url: http://3.67.95.210:19090/discovery
+        refresh_interval: 15s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+      - source_labels: [__meta_metricflow_path]
+        target_label: __metrics_path__
+      - target_label: __address__
+        replacement: 3.67.95.210:19090
+      - target_label: platform
+        replacement: swarm
+  - job_name: metricflow-swarm-redis
+    scrape_interval: 15s
+    scrape_timeout: 8s
+    metrics_path: /redis/metrics
+    static_configs:
+      - targets: ['3.67.95.210:19090']
+        labels:
+          platform: swarm

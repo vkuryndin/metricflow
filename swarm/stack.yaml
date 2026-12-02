@@ -1,0 +1,122 @@
+version: "3.8"
+
+services:
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "/run/secrets/redis.conf"]
+    secrets:
+      - source: redis_config
+        target: redis.conf
+        mode: 0444
+    volumes:
+      - redis-data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(awk '/^requirepass / {print $$2}' /run/secrets/redis.conf) redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.metricflow.redis == true]
+      resources:
+        reservations: {cpus: "0.10", memory: 64M}
+        limits: {cpus: "1.0", memory: 384M}
+      restart_policy: {condition: any, delay: 5s}
+      update_config: {order: stop-first}
+
+  metricflow:
+    image: ghcr.io/vkuryndin/metricflow:1.0.1@sha256:9bec5857bbff1ad44d3d1e3e0ba538e0caf84b468442080ae540db89c5bae5a8
+    secrets:
+      - source: app_config
+        target: /app/config.json
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+    networks: [backend]
+    ports:
+      - target: 8080
+        published: 18080
+        protocol: tcp
+        mode: ingress
+    healthcheck:
+      test: ["CMD", "/app/metricflow", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    deploy:
+      replicas: 1
+      resources:
+        reservations: {cpus: "0.10", memory: 64M}
+        limits: {cpus: "1.0", memory: 256M}
+      restart_policy: {condition: any, delay: 5s}
+      update_config: {parallelism: 1, order: stop-first, failure_action: rollback, monitor: 45s}
+      rollback_config: {parallelism: 1, order: stop-first}
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.99.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_PASSWORD_FILE: /run/secrets/redis-password.json
+      REDIS_EXPORTER_DISABLE_SCRAPE_ENDPOINT: "true"
+    secrets:
+      - source: exporter_config
+        target: redis-password.json
+        mode: 0444
+    networks: [backend]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.metricflow.redis == true]
+      resources:
+        reservations: {cpus: "0.02", memory: 16M}
+        limits: {cpus: "0.25", memory: 64M}
+      restart_policy: {condition: any, delay: 5s}
+
+  metrics-bridge:
+    image: python:3.12-alpine
+    command: ["python", "-B", "/metrics_bridge.py"]
+    user: "65534:65534"
+    configs:
+      - source: metrics_bridge_v1
+        target: /metrics_bridge.py
+        mode: 0444
+    networks: [backend]
+    ports:
+      - target: 9095
+        published: 19090
+        protocol: tcp
+        mode: host
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.metricflow.redis == true]
+      resources:
+        reservations: {cpus: "0.02", memory: 16M}
+        limits: {cpus: "0.25", memory: 48M}
+      restart_policy: {condition: any, delay: 5s}
+
+networks:
+  backend:
+    driver: overlay
+
+volumes:
+  redis-data:
+
+configs:
+  metrics_bridge_v1:
+    file: ./monitoring/metrics_bridge.py
+
+secrets:
+  redis_config:
+    external: true
+    name: metricflow_redis_config_v1
+  app_config:
+    external: true
+    name: metricflow_app_config_v1
+  exporter_config:
+    external: true
+    name: metricflow_exporter_config_v1
